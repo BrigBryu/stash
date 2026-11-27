@@ -1,6 +1,6 @@
 # Stash
 
-A simple music player for Android that plays files from a folder.
+A small, simple music player for Android that plays files from a folder. The whole app is under 100 KB.
 
 There's no screen for managing your library. You, or an AI agent, put the files together on your computer, copy them to the phone, and Stash plays them.
 
@@ -39,7 +39,7 @@ playlists/
 - Keeps playing with the screen off, with media notification controls
 - Android Auto
 - Flat gruvbox look, monospace text, no animations
-- Plain Android framework in Kotlin, no libraries, about 85 KB
+- Plain Android framework in Kotlin, no libraries
 
 ## Install
 
