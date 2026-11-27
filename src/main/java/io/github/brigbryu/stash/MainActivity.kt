@@ -35,7 +35,7 @@ import android.window.OnBackInvokedDispatcher
  * Where "report an issue" goes: any web page (a form, an issue tracker). "{info}" in it is replaced with
  * the app version, Android version and phone model, e.g. a Google Form prefilled link. Forks: use your own.
  */
-const val REPORT_URL = "https://github.com/BrigBryu/stash/issues/new?body={info}"
+const val REPORT_URL = "https://docs.google.com/forms/d/e/1FAIpQLSeavJxfLOB9SOMm9ojJX6Yog3z8cl30XIaRiHwqFiQlhDHEUg/viewform"
 
 class MainActivity : Activity() {
     private lateinit var frame: FrameLayout    // root column, with the player screen on top
