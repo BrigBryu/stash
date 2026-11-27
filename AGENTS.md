@@ -4,7 +4,7 @@ Stash is a minimal Android music player. It has no UI for building a library: an
 
 ## Assembling a library
 
-The app reads `/sdcard/Music/library/` on the phone (`Library.PATH`). Build the library in a folder on the computer with the same layout and copy it over.
+The app reads `/sdcard/Music/library/` on the phone (`Library.PATH`). Build the library in a folder on the computer with the same layout and copy it over. `example/library/` in this repo shows the layout (playlists and settings, no audio).
 
 ```
 library/
@@ -57,7 +57,7 @@ Mirror renames and deletes with `adb shell mv` / `adb shell rm`. Stash refreshes
 - **Plain Android framework only.** No AndroidX, Compose, Media3 or any third-party library. Kotlin, views built in code (no layout XML).
 - **Look:** flat, raygui-style, gruvbox dark. No rounded corners, shadows or animations. 2px borders. Monospace font. The playing row is inverted (yellow background, dark text). Every color and size lives in `Theme.kt`.
 - **Keep it small.** Few features, done simply. Propose before adding anything big.
-- The app id is `com.tinyplayer` (the app's first name). Changing it installs a separate app and loses permissions and resume positions.
+- The app id is `io.github.brigbryu.stash`. Changing it installs a separate app and loses permissions and resume positions; forks should pick their own.
 
 ### Build and install
 
@@ -66,14 +66,20 @@ Needs a JDK (17+), the Android SDK (platform 37, set `sdk.dir` in `local.propert
 ./gradlew assembleRelease
 adb install -r build/outputs/apk/release/stash-release.apk
 ```
-The release build runs R8 and is signed with the local debug key, so it's for sideloading. Keep `~/.android/debug.keystore` safe: updates must be signed with the same key. On first launch, grant audio access and "All files access" (needed to read `.m3u`, `.jpg` and `.stash` files).
+The release build runs R8. It's signed with the key described in `~/.android/stash-release.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) when that file exists, otherwise with the local debug key. Android only updates an installed app with an APK signed by the same key, so that key must be backed up and never changed; a fork should make its own key and app id. On first launch, grant audio access and "All files access" (needed to read `.m3u`, `.jpg` and `.stash` files).
 
 ### Checking changes on a phone
 
 - Reinstalling stops playback and resets the queue; warn the person if they're listening.
 - Screenshots: `adb exec-out screencap -p > shot.png`. Find on-screen rows with `adb shell uiautomator dump`, tap with `adb shell input tap X Y`. If the phone is locked or in use, wait.
-- Playback without the UI: `adb shell dumpsys media_session` (look for `package=com.tinyplayer`), and `adb shell cmd media_session dispatch play|pause|next|previous`.
+- Playback without the UI: `adb shell dumpsys media_session` (look for `package=io.github.brigbryu.stash`), and `adb shell cmd media_session dispatch play|pause|next|previous`.
 - Crashes: `adb logcat -d -b crash`.
+
+### Releasing
+
+1. Bump `versionCode` (+1) and `versionName` in `build.gradle.kts`.
+2. `./gradlew assembleRelease`, then check the signer with `apksigner verify --print-certs build/outputs/apk/release/stash-release.apk`.
+3. `gh release create vX.Y build/outputs/apk/release/stash-release.apk#stash.apk --title "Stash X.Y" --notes "..."`, attaching the APK as `stash.apk`.
 
 ### Code map
 
@@ -93,7 +99,7 @@ The release build runs R8 and is signed with the local debug key, so it's for si
 - **Playlists** are matched to songs by normalized path (NFC, `..` resolved), so `.m3u` files written on a Mac work on the phone.
 - **Folder settings** are read once per folder in `Library.songs()` and stored on each `Song.settings` (name -> value). To add one: add a constant next to `Library.RESUME`, read it from `song.settings`, and document it above. Don't special-case folder names in code.
 - **Player** is a singleton; screens and the service register in `Player.listeners` and redraw on change. Resume positions live in SharedPreferences `resume`, keyed by file path, always saved for `loaded` (the song inside the MediaPlayer), never `current`, which already points at the next song while switching. `next()`/`prev()` are the buttons; `advance()` is end-of-song and errors.
-- **UI:** the home screen lists ALL SONGS, folders and playlists, with a search box. An open playlist shows its cover and name above the songs. The mini bar (title, artist, play/pause) opens the player screen (seek bar, shuffle, prev, play/pause, next, repeat). Back and swipe-down both step out: player screen, then playlist, then folder.
+- **UI:** the home screen lists ALL SONGS, folders and playlists, with a search box, and a dim "report an issue" line at the bottom that opens `REPORT_URL` (top of `MainActivity.kt`) in the browser, with `{info}` replaced by app version, Android version and phone model (for a prefilled form or issue; forks change it). Holding it hides it for good (SharedPreferences `ui`). An open playlist shows its cover and name above the songs. The mini bar (title, artist, play/pause) opens the player screen (seek bar, shuffle, prev, play/pause, next, repeat). Back and swipe-down both step out: player screen, then playlist, then folder.
 - **Android Auto:** one LIBRARY tab, browsing `root` -> `library` -> `all` / `f:<folder path>` / `p:<playlist path>`; songs are `s:<list id>|<index>`. Shuffle and repeat are custom actions (icons in `res/drawable/`). Sideloaded apps only show in the car with Android Auto's developer setting "Unknown sources" on. To test without a car, install the Desktop Head Unit (`sdkmanager "extras;google;auto"`), choose "Start head unit server" in Android Auto's developer menu, run `adb forward tcp:5277 tcp:5277`, then `desktop-head-unit`.
 
 When you change behavior, update this file.

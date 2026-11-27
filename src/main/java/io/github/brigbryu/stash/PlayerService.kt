@@ -1,4 +1,4 @@
-package com.tinyplayer
+package io.github.brigbryu.stash
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -35,7 +35,7 @@ class PlayerService : MediaBrowserService() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW))
-        session = MediaSession(this, "tinyplayer").apply {
+        session = MediaSession(this, "stash").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = Player.resume()
                 override fun onPause() = Player.pause()

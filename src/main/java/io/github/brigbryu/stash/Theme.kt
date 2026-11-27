@@ -1,4 +1,4 @@
-package com.tinyplayer
+package io.github.brigbryu.stash
 
 import android.graphics.Typeface
 

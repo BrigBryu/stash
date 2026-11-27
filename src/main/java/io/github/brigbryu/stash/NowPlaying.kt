@@ -1,4 +1,4 @@
-package com.tinyplayer
+package io.github.brigbryu.stash
 
 import android.content.Context
 import android.graphics.drawable.ClipDrawable

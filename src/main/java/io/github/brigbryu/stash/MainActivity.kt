@@ -1,4 +1,4 @@
-package com.tinyplayer
+package io.github.brigbryu.stash
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.READ_MEDIA_AUDIO
@@ -8,6 +8,7 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.database.ContentObserver
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -30,6 +31,12 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 
+/**
+ * Where "report an issue" goes: any web page (a form, an issue tracker). "{info}" in it is replaced with
+ * the app version, Android version and phone model, e.g. a Google Form prefilled link. Forks: use your own.
+ */
+const val REPORT_URL = "https://github.com/BrigBryu/stash/issues/new?body={info}"
+
 class MainActivity : Activity() {
     private lateinit var frame: FrameLayout    // root column, with the player screen on top
     private lateinit var root: LinearLayout
@@ -39,6 +46,7 @@ class MainActivity : Activity() {
     private var nowOpen = false
     private var keyboardUp = false
     private var backOn = false
+    private val HIDE_REPORT = "hide_report"
 
     private var all: List<Song> = emptyList()
     private var allSongs = Playlist("ALL SONGS", emptyList())
@@ -206,7 +214,27 @@ class MainActivity : Activity() {
                 }
             }
             addView(rows, LayoutParams(-1, 0, 1f).apply { topMargin = Theme.borderPx })
+            if (path.isEmpty() && !ui.getBoolean(HIDE_REPORT, false)) rows.addFooterView(reportLine(), null, false)
         })
+    }
+
+    private val ui get() = getSharedPreferences("ui", MODE_PRIVATE)
+
+    /** One dim line at the bottom of home: tap to open a GitHub issue, hold to hide it for good. */
+    private fun reportLine() = label("report an issue\nhold to hide", Theme.fgDim, Theme.smallText).apply {
+        isSingleLine = false
+        gravity = Gravity.CENTER
+        val p = dp(Theme.pad) * 2
+        setPadding(p, p, p, p)
+        setOnClickListener { reportIssue() }
+        setOnLongClickListener { ui.edit().putBoolean(HIDE_REPORT, true).apply(); showHome(); true }
+    }
+
+    /** Opens [REPORT_URL] in the browser with device info filled in; nothing is sent from the app itself. */
+    private fun reportIssue() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+        val info = "Stash $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}"
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPORT_URL.replace("{info}", Uri.encode(info))))) }
     }
 
     /** Rows for the open folder, or every playlist whose name matches the search. */
