@@ -61,7 +61,7 @@ Mirror renames and deletes with `adb shell mv` / `adb shell rm`. Stash refreshes
 
 ### Build and install
 
-Needs a JDK (17+), the Android SDK (platform 37, set `sdk.dir` in `local.properties`), and `adb`.
+Needs a JDK (17+), the Android SDK (platform 37; point to it with `ANDROID_HOME` or `sdk.dir` in `local.properties`), and `adb`.
 ```bash
 ./gradlew assembleRelease
 adb install -r build/outputs/apk/release/stash-release.apk
