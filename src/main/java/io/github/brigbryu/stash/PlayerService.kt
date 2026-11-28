@@ -26,6 +26,7 @@ import android.service.media.MediaBrowserService
  */
 class PlayerService : MediaBrowserService() {
     private lateinit var session: MediaSession
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val update = { refresh() }
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = Player.pause()  // headphones unplugged
@@ -72,27 +73,30 @@ class PlayerService : MediaBrowserService() {
 
     override fun onGetRoot(pkg: String, uid: Int, hints: Bundle?) = BrowserRoot("root", null)
 
+    /** Built on the background thread from the cached library (reloaded at most every 30 s while browsing). */
     override fun onLoadChildren(id: String, result: Result<MutableList<MediaItem>>) {
-        val all = Library.songs(this)
-        val tree = Library.playlists(all, COVER_PX)
-        val items = when {
-            id == "root" -> listOf(item("library", "LIBRARY", false))
-            id == "library" -> listOf(item("all", "ALL SONGS", false)) + entries(tree)
-            id.startsWith("f:") -> tree.allFolders().find { it.key == id.drop(2) }?.let(::entries).orEmpty()
-            else -> list(id, all, tree)?.songs.orEmpty().mapIndexed { i, s ->
-                item("s:$id|$i", s.title, true, sub = s.artist)
+        result.detach()
+        Library.io.execute {
+            val snap = Library.get(this, CACHE_MS)
+            val items = when {
+                id == "root" -> listOf(item("library", "LIBRARY", false))
+                id == "library" -> listOf(item("all", "ALL SONGS", false)) + entries(snap.tree)
+                id.startsWith("f:") -> snap.tree.allFolders().find { it.key == id.drop(2) }?.let(::entries).orEmpty()
+                else -> list(id, snap)?.songs.orEmpty().mapIndexed { i, s ->
+                    item("s:$id|$i", s.title, true, sub = s.artist)
+                }
             }
+            result.sendResult(items.toMutableList())
         }
-        result.sendResult(items.toMutableList())
     }
 
     private fun entries(f: Folder) =
         f.folders.map { item("f:${it.key}", it.name + "/", false) } +
-            f.lists.map { item("p:${it.key}", it.name, false, icon = it.cover) }
+            f.lists.map { item("p:${it.key}", it.name, false, icon = Library.cover(it, COVER_PX)) }
 
-    private fun list(id: String, all: List<Song>, tree: Folder) =
-        if (id == "all") Playlist("ALL SONGS", Library.music(all))
-        else tree.allLists().find { it.key == id.removePrefix("p:") }
+    private fun list(id: String, snap: Snapshot) =
+        if (id == "all") Playlist("ALL SONGS", snap.music)
+        else snap.tree.allLists().find { it.key == id.removePrefix("p:") }
 
     private fun item(id: String, title: String, playable: Boolean, sub: String? = null, icon: Bitmap? = null) =
         MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setIconBitmap(icon).build(),
@@ -102,9 +106,11 @@ class PlayerService : MediaBrowserService() {
     private fun playId(id: String) {
         val listId = id.removePrefix("s:").substringBeforeLast("|")
         val index = id.substringAfterLast("|").toIntOrNull() ?: return
-        val all = Library.songs(this)
-        val pl = list(listId, all, Library.playlists(all, COVER_PX)) ?: return
-        if (index in pl.songs.indices) Player.play(this, pl.songs, index, pl.name)
+        Library.io.execute {
+            val pl = list(listId, Library.get(this, CACHE_MS)) ?: return@execute
+            // the player lives on the main thread
+            if (index in pl.songs.indices) main.post { Player.play(this, pl.songs, index, pl.name) }
+        }
     }
 
     // ---- session state and notification ----
@@ -151,6 +157,7 @@ class PlayerService : MediaBrowserService() {
     companion object {
         const val CHANNEL = "playback"
         const val COVER_PX = 256
+        const val CACHE_MS = 30_000L
         const val SHUFFLE = "shuffle"
         const val REPEAT = "repeat"
     }

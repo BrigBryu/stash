@@ -69,10 +69,22 @@ class MainActivity : Activity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    /** Reload the library on the background thread (covers for the home screen too), then show it. */
     private val reload = Runnable {
-        all = Library.songs(this)
-        allSongs = Playlist("ALL SONGS", Library.music(all))
-        tree = Library.playlists(all, dp(Theme.coverSize))
+        val app = applicationContext
+        val px = dp(Theme.coverSize)
+        Library.io.execute {
+            val snap = Library.load(app)
+            snap.tree.allLists().forEach { Library.cover(it, px) }
+            handler.post { if (!isDestroyed) show(snap) }
+        }
+    }
+
+    /** Put a loaded library on screen (main thread; fast). */
+    private fun show(snap: Snapshot) {
+        all = snap.all
+        allSongs = Playlist("ALL SONGS", snap.music)
+        tree = snap.tree
         // keep the same folders and playlist open after a library change
         val names = path.map { it.name }
         path.clear()
@@ -112,6 +124,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (!hasPermissions()) return showPermissions()
         if (bar == null) showMain()
+        Library.cached?.let(::show)  // last known library right away, then refresh in the background
         reload.run()
         onPlayerChange()
         now?.ticking(nowOpen)
@@ -257,7 +270,7 @@ class MainActivity : Activity() {
             addView(twoLines())
         }
         val item = home[i]
-        val cover = (item as? Playlist)?.cover
+        val cover = (item as? Playlist)?.let { Library.cover(it, dp(Theme.coverSize)) }  // cached by the reload
         (row.getChildAt(0) as ImageView).apply {
             // no cover: the slot stays as empty space, so every row is the same height and names line up
             setImageBitmap(cover)
@@ -312,11 +325,11 @@ class MainActivity : Activity() {
         val pad = dp(Theme.pad) * 2
         setPadding(pad, pad, pad, pad / 2)
         val size = dp(Theme.bigCover)
-        Library.coverFile(p)?.let { Library.thumb(it, size) }?.let { bmp ->
-            addView(ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageBitmap(bmp)
-            }, LayoutParams(size, size).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = pad / 2 })
+        if (p.coverFile != null) {
+            // the big cover decodes in the background and drops into its already-sized spot
+            val img = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            addView(img, LayoutParams(size, size).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = pad / 2 })
+            Library.io.execute { val bmp = Library.cover(p, size); img.post { img.setImageBitmap(bmp) } }
         }
         addView(label(p.name, size = Theme.bigText).apply { isSingleLine = false; maxLines = 2 })
     }
