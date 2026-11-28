@@ -87,11 +87,11 @@ The release build runs R8. It's signed with the key described in `~/.android/sta
 |---|---|
 | `Theme.kt` | colors, sizes, bottom-bar symbols |
 | `Library.kt` | library path, MediaStore song query, `.stash` folder settings, playlist folder tree, covers |
-| `Player.kt` | queue, play order, shuffle, repeat, audio focus, resume positions, the one `MediaPlayer` |
+| `Player.kt` | playing list, queue, play order, shuffle, repeat, audio focus, resume positions, the one `MediaPlayer` |
 | `PlayerService.kt` | foreground service, media session, notification, Android Auto browsing (`MediaBrowserService`) |
 | `MainActivity.kt` | permission screen, home (folders, search), open playlist, mini bar |
-| `NowPlaying.kt` | full player screen |
-| `Ui.kt` | label/button/list helpers, `SwipeDownLayout`, `PlayIcon` |
+| `NowPlaying.kt` | full player screen with UP NEXT |
+| `Ui.kt` | label/button/list/row helpers, `swipeRows`, `SwipeDownLayout`, `PlayIcon` |
 
 ### How things fit
 
@@ -100,7 +100,8 @@ The release build runs R8. It's signed with the key described in `~/.android/sta
 - **Folder settings** are read once per folder in `Library.songs()` and stored on each `Song.settings` (name -> value). To add one: add a constant next to `Library.RESUME`, read it from `song.settings`, and document it above. Don't special-case folder names in code.
 - **Loading:** library work (MediaStore query, `.m3u`/`.stash` reads, cover decoding) runs on `Library.io`, one background thread, never the main thread. `Library.load()` builds a `Snapshot` (all songs, ALL SONGS list, playlist tree) and caches it; the home screen shows the cached one at once and swaps in a fresh one, and Android Auto reuses it for 30 s. Covers are decoded once per size into a small memory cache (`Library.cover()`).
 - **Player** is a singleton; screens and the service register in `Player.listeners` and redraw on change. Resume positions live in SharedPreferences `resume`, keyed by file path, always saved for `loaded` (the song inside the MediaPlayer), never `current`, which already points at the next song while switching. `next()`/`prev()` are the buttons; `advance()` is end-of-song and errors.
-- **UI:** the home screen lists ALL SONGS, folders and playlists, with a search box, and a dim "report an issue" line at the bottom that opens `REPORT_URL` (top of `MainActivity.kt`, currently a Google Form) in the browser, with `{info}` replaced by app version, Android version and phone model (for a prefilled form or issue; forks change it). Holding it hides it for good (SharedPreferences `ui`). An open playlist shows its cover and name above the songs. The mini bar (title, artist, play/pause) opens the player screen (seek bar, shuffle, prev, play/pause, next, repeat). Back and swipe-down both step out: player screen, then playlist, then folder.
+- **Queue:** `Player.list` is what's playing (a playlist, in `order`); `Player.queue` is songs added by swiping a row right. `advance()` plays the queue first, one song each (`extra`), while the list waits at `pos`, then carries on with the list. Shuffle and repeat only touch the list. The queue is not saved and Android Auto doesn't show it.
+- **UI:** the home screen lists ALL SONGS, folders and playlists, with a search box, and a dim "report an issue" line at the bottom that opens `REPORT_URL` (top of `MainActivity.kt`, currently a Google Form) in the browser, with `{info}` replaced by app version, Android version and phone model (for a prefilled form or issue; forks change it). Holding it hides it for good (SharedPreferences `ui`). An open playlist shows its cover and name above the songs. Swiping a song right adds it to the queue (the row flashes). The mini bar (title, artist, play/pause) opens the player screen (seek bar, shuffle, prev, play/pause, next, repeat, then UP NEXT: the queue and the next songs from the list; tap one to jump to it, swipe a queued one left to remove it). Back and swipe-down both step out: player screen, then playlist, then folder.
 - **Android Auto:** one LIBRARY tab, browsing `root` -> `library` -> `all` / `f:<folder path>` / `p:<playlist path>`; songs are `s:<list id>|<index>`. Shuffle and repeat are custom actions (icons in `res/drawable/`). Sideloaded apps only show in the car with Android Auto's developer setting "Unknown sources" on. To test without a car, install the Desktop Head Unit (`sdkmanager "extras;google;auto"`), choose "Start head unit server" in Android Auto's developer menu, run `adb forward tcp:5277 tcp:5277`, then `desktop-head-unit`.
 
 When you change behavior, update this file.

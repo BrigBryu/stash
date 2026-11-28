@@ -14,18 +14,21 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 
-/** Holds the queue and the one MediaPlayer. Screens and the service listen via [listeners]. */
+/** Holds the playing list, the queue and the one MediaPlayer. Screens and the service listen via [listeners]. */
 object Player {
     enum class Repeat { OFF, ALL, ONE }
 
-    var queue: List<Song> = emptyList(); private set
+    var list: List<Song> = emptyList(); private set  // the list being played
+    private val queued = ArrayList<Song>()
+    val queue: List<Song> get() = queued             // songs added with a swipe: they play next, once each
     var shuffle = false; private set
     var repeat = Repeat.OFF; private set
     var from = ""; private set                    // name of the list being played
     val listeners = LinkedHashSet<() -> Unit>()
 
-    private var order: List<Int> = emptyList()  // play order, as indexes into queue
+    private var order: List<Int> = emptyList()  // play order, as indexes into list
     private var pos = -1                          // position in order
+    private var extra: Song? = null               // a queued song playing now; the list waits at pos
     private var mp: MediaPlayer? = null
     private var ready = false
     private var resumeOnGain = false
@@ -64,7 +67,7 @@ object Player {
         prefs.edit().apply { if (at > 5_000 && at < p.duration - 30_000) putInt(s.path, at) else remove(s.path) }.apply()
     }
 
-    val current get() = order.getOrNull(pos)?.let { queue[it] }
+    val current get() = extra ?: order.getOrNull(pos)?.let { list[it] }
     val isPlaying get() = mp?.isPlaying == true
     val position get() = if (ready) mp!!.currentPosition else 0
     val duration get() = if (ready) mp!!.duration else 0
@@ -72,7 +75,8 @@ object Player {
     /** Play [list] (called [name]) starting at index [start]. */
     fun play(ctx: Context, list: List<Song>, start: Int, name: String) {
         app = ctx.applicationContext
-        queue = list
+        this.list = list
+        extra = null
         from = name
         order = makeOrder(start)
         pos = order.indexOf(start)
@@ -101,12 +105,38 @@ object Player {
         if (skip != null && ready) seekTo(minOf(position + skip * 1000L, duration - 1L).coerceAtLeast(0)) else advance()
     }
 
-    /** Go to the next song in the queue (end of a song, errors, or ⏭ on music). */
+    /** Go to the next song: the queue first, then the list (end of a song, errors, or ⏭ on music). */
     private fun advance() {
         when {
-            pos + 1 < order.size -> { pos++; load() }
-            repeat != Repeat.OFF && order.isNotEmpty() -> { pos = 0; load() }
+            queued.isNotEmpty() -> { extra = queued.removeAt(0); load() }
+            pos + 1 < order.size -> { extra = null; pos++; load() }
+            repeat != Repeat.OFF && order.isNotEmpty() -> { extra = null; pos = 0; load() }
         }
+    }
+
+    fun add(s: Song) { queued += s; changed() }
+
+    fun remove(i: Int) { queued.removeAt(i); changed() }
+
+    /** The next [n] songs from the list, after the queue. */
+    fun upcoming(n: Int) = (1..n).mapNotNull { k ->
+        when {
+            pos + k < order.size -> list[order[pos + k]]
+            repeat == Repeat.ALL && k < order.size -> list[order[(pos + k) % order.size]]
+            else -> null
+        }
+    }
+
+    /** Play entry [i] of UP NEXT: the queue, then [upcoming]. Queued songs before it are dropped. */
+    fun jump(i: Int) {
+        if (i < queued.size) {
+            queued.subList(0, i).clear()
+            extra = queued.removeAt(0)
+        } else {
+            extra = null
+            pos = (pos + 1 + i - queued.size) % order.size
+        }
+        load()
     }
 
     /** ⏮: jump back in a skip-seconds folder; otherwise restart if more than 3 s in, else the previous song. */
@@ -115,6 +145,7 @@ object Player {
         when {
             skip != null && ready -> seekTo(maxOf(position - skip * 1000L, 0))
             position > 3000 -> seekTo(0)
+            extra != null -> { extra = null; load() }  // back to the list song the queue followed
             pos > 0 -> { pos--; load() }
             repeat != Repeat.OFF && order.isNotEmpty() -> { pos = order.size - 1; load() }
             else -> seekTo(0)
@@ -135,15 +166,15 @@ object Player {
 
     /** List order, or [first] followed by the rest shuffled. */
     private fun makeOrder(first: Int) =
-        if (shuffle) listOf(first) + (queue.indices - first).shuffled() else queue.indices.toList()
+        if (shuffle) listOf(first) + (list.indices - first).shuffled() else list.indices.toList()
 
     private fun onDone() {
         // the song ran to the end: a resume song starts fresh next time
         loaded?.takeIf { it.resume }?.let { prefs.edit().remove(it.path).apply() }
         when {
             repeat == Repeat.ONE -> { mp?.seekTo(0); mp?.start(); changed() }
-            pos + 1 < order.size || repeat == Repeat.ALL -> advance()
-            else -> { mp?.seekTo(0); changed() }  // end of queue: stop on the last song
+            queued.isNotEmpty() || pos + 1 < order.size || repeat == Repeat.ALL -> advance()
+            else -> { mp?.seekTo(0); changed() }  // end of the list: stop on the last song
         }
     }
 

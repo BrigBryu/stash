@@ -35,6 +35,7 @@ playlists/
 - Playlists, playlist folders and covers
 - Search
 - Shuffle and repeat
+- A queue: swipe a song right to play it next
 - Per-folder settings: resume where you left off, 10-second skips, keep podcasts out of shuffle
 - Keeps playing with the screen off, with media notification controls
 - Android Auto

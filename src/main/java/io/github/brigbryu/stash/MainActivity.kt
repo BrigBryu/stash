@@ -313,6 +313,7 @@ class MainActivity : Activity() {
                 if (Player.current?.uri == shown[i].uri) Player.toggle()
                 else Player.play(this@MainActivity, shown, i, p.name)
             }
+            rows.swipeRows(1) { pos -> shown.getOrNull(pos - rows.headerViewsCount)?.let(Player::add) }  // swipe right: queue it
             rows.addHeaderView(header, null, false)
             addView(rows, LayoutParams(-1, 0, 1f).apply { topMargin = Theme.borderPx })
         })
@@ -370,23 +371,6 @@ class MainActivity : Activity() {
     }
 
     // ---- shared ----
-
-    private fun twoLines() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(label(""))
-        addView(label("", size = Theme.smallText))
-    }
-
-    /** Fill [v] (a [twoLines]) and color [row]; [on] inverts it (the playing song). */
-    private fun setLines(row: View, v: LinearLayout, top: String, bottom: String, on: Boolean) {
-        row.setBackgroundColor(if (on) Theme.accent else Theme.bg)
-        (v.getChildAt(0) as TextView).apply { text = top; setTextColor(if (on) Theme.bg else Theme.fg) }
-        (v.getChildAt(1) as TextView).apply {
-            text = bottom
-            setTextColor(if (on) Theme.bg else Theme.fgDim)
-            visibility = if (bottom.isEmpty()) View.GONE else View.VISIBLE
-        }
-    }
 
     private fun wide(top: Int) = LayoutParams(-1, -2).apply { topMargin = top }
 

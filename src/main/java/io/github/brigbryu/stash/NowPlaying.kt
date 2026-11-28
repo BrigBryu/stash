@@ -13,7 +13,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.SeekBar
 import android.widget.TextView
 
-/** Full player screen: where it plays from, song, seek bar with times, and the five controls. */
+/** Full player screen: where it plays from, song, seek bar with times, the five controls, and UP NEXT. */
 class NowPlaying(private val c: Context, onClose: () -> Unit) {
     private val from = c.label("", size = Theme.smallText).apply { gravity = Gravity.CENTER }
     private val title = c.label("", size = Theme.bigText).apply { isSingleLine = false; maxLines = 2 }
@@ -26,6 +26,14 @@ class NowPlaying(private val c: Context, onClose: () -> Unit) {
     private val nextBtn = control(Theme.next) { Player.next() }
     private val playIcon = PlayIcon(c.dp(Theme.playBox) * 0.6f, drop = 0f).apply { color = Theme.bg }
     private var dragging = false
+
+    // UP NEXT: section labels (String) and songs; the queue, then the next songs from the list
+    private var items: List<Any> = emptyList()
+    private val upNext = c.list(Adapter({ items.size }, ::row)) { i ->
+        val q = Player.queue.size
+        if (i in 1..q) Player.jump(i - 1)
+        else (i - (if (q > 0) q + 2 else 1)).takeIf { it >= 0 }?.let { Player.jump(q + it) }
+    }.apply { swipeRows(-1) { i -> if (i in 1..Player.queue.size) Player.remove(i - 1) } }  // swipe left: unqueue
 
     private val seek = SeekBar(c).apply {
         val track = LayerDrawable(arrayOf(ColorDrawable(Theme.border),
@@ -53,8 +61,8 @@ class NowPlaying(private val c: Context, onClose: () -> Unit) {
         }
     }
 
-    /** Drag down anywhere (not while seeking) to close. */
-    val view = SwipeDownLayout(c, { !dragging }, onClose).apply {
+    /** Drag down anywhere (not while seeking, and with UP NEXT at its top) to close. */
+    val view = SwipeDownLayout(c, { !dragging && !upNext.canScrollVertically(-1) }, onClose).apply {
         setBackgroundColor(Theme.bg)
         val p = c.dp(Theme.pad) * 2
         addView(LinearLayout(c).apply {
@@ -68,10 +76,9 @@ class NowPlaying(private val c: Context, onClose: () -> Unit) {
             }, LayoutParams(0, -2, 1f).apply { setMargins(0, p / 4, 0, p / 4) })
             addView(View(c), LayoutParams(c.dp(Theme.coverSize), 0))  // balances the v button
         })
-        addView(View(c), LayoutParams(-1, 0, 1f))
         addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(p, 0, p, p)
+            setPadding(p, p, p, p)
             addView(title)
             addView(artist)
             addView(seek, LayoutParams(-1, -2).apply { topMargin = p })
@@ -93,6 +100,8 @@ class NowPlaying(private val c: Context, onClose: () -> Unit) {
                 addView(rpt, LayoutParams(0, -2, 1f))
             }, LayoutParams(-1, -2).apply { topMargin = p })
         }, LayoutParams(-1, -2))
+        addView(View(c).apply { setBackgroundColor(Theme.border) }, LayoutParams(-1, Theme.borderPx))
+        addView(upNext, LayoutParams(-1, 0, 1f))
     }
 
     /** Start or stop the half-second position updates. */
@@ -115,6 +124,24 @@ class NowPlaying(private val c: Context, onClose: () -> Unit) {
         val skip = s?.skipSeconds  // skip-seconds folders jump in time instead of changing songs
         prevBtn.text = if (skip != null) "-$skip" else Theme.prev
         nextBtn.text = if (skip != null) "+$skip" else Theme.next
+        val q = Player.queue
+        val later = Player.upcoming(20)
+        items = (if (q.isEmpty()) q else listOf("QUEUE") + q) +
+            (if (later.isEmpty()) later else listOf("NEXT FROM ${Player.from}") + later)
+        (upNext.adapter as Adapter).notifyDataSetChanged()
+    }
+
+    private fun row(i: Int, old: View?): View {
+        val item = items[i]
+        val p = c.dp(Theme.pad)
+        if (item is String) return ((old as? TextView) ?: c.label("", Theme.fgDim, Theme.smallText).apply {
+            setPadding(p, p, p, p / 2)
+            setBackgroundColor(Theme.bg)
+        }).apply { text = item }
+        val s = item as Song
+        val v = old as? LinearLayout ?: c.twoLines().apply { setPadding(p, p / 2, p, p / 2) }
+        setLines(v, v, s.title, s.artist, false)
+        return v
     }
 
     private fun control(s: String, onClick: () -> Unit) = c.label(s, size = Theme.controlText).apply {

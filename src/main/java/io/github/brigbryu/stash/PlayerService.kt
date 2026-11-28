@@ -102,7 +102,7 @@ class PlayerService : MediaBrowserService() {
         MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(sub).setIconBitmap(icon).build(),
             if (playable) MediaItem.FLAG_PLAYABLE else MediaItem.FLAG_BROWSABLE)
 
-    /** Play the song a "s:<list id>|<index>" id points at, with its list as the queue. */
+    /** Play the song a "s:<list id>|<index>" id points at, with its list as the playing list. */
     private fun playId(id: String) {
         val listId = id.removePrefix("s:").substringBeforeLast("|")
         val index = id.substringAfterLast("|").toIntOrNull() ?: return

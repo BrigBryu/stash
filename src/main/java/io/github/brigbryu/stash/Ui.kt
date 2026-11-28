@@ -65,6 +65,70 @@ fun Context.list(a: BaseAdapter, onClick: (Int) -> Unit) = ListView(this).apply 
     setOnItemClickListener { _, _, pos, _ -> onClick(pos) }
 }
 
+/** A row with a title line and a smaller second line; fill it with [setLines]. */
+fun Context.twoLines() = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    addView(label(""))
+    addView(label("", size = Theme.smallText))
+}
+
+/** Fill [v] (a [twoLines]) and color [row]; [on] inverts it (the playing song). */
+fun setLines(row: View, v: LinearLayout, top: String, bottom: String, on: Boolean) {
+    row.setBackgroundColor(if (on) Theme.accent else Theme.bg)
+    (v.getChildAt(0) as TextView).apply { text = top; setTextColor(if (on) Theme.bg else Theme.fg) }
+    (v.getChildAt(1) as TextView).apply {
+        text = bottom
+        setTextColor(if (on) Theme.bg else Theme.fgDim)
+        visibility = if (bottom.isEmpty()) View.GONE else View.VISIBLE
+    }
+}
+
+/**
+ * Rows can be dragged sideways toward [dir] (1 right, -1 left). Letting go past a third of the
+ * width calls [onSwipe] with the list position and flashes the row; shorter drags snap back.
+ */
+fun ListView.swipeRows(dir: Int, onSwipe: (Int) -> Unit) {
+    val slop = ViewConfiguration.get(context).scaledTouchSlop
+    var x0 = 0f
+    var y0 = 0f
+    var pos = -1
+    var row: View? = null
+    var dragging = false
+    setOnTouchListener { _, e ->
+        val dx = (e.x - x0) * dir
+        val was = dragging
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                x0 = e.x; y0 = e.y; dragging = false
+                pos = pointToPosition(e.x.toInt(), e.y.toInt())
+                row = if (pos >= 0) getChildAt(pos - firstVisiblePosition) else null
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // any sideways drag is taken (so it never counts as a tap); only [dir] moves the row
+                if (!dragging && row != null && abs(dx) > slop && abs(dx) > abs(e.y - y0) * 2) {
+                    dragging = true
+                    parent.requestDisallowInterceptTouchEvent(true)  // no scrolling or swipe-down meanwhile
+                    val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                    onTouchEvent(cancel)  // and no tap
+                    cancel.recycle()
+                }
+                if (dragging) row?.translationX = maxOf(dx, 0f) * dir
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
+                dragging = false
+                val r = row!!
+                r.translationX = 0f
+                if (e.actionMasked == MotionEvent.ACTION_UP && dx > width / 3) {
+                    val at = pos
+                    r.setBackgroundColor(Theme.accent)
+                    postDelayed({ onSwipe(at); invalidateViews() }, 200)  // after the flash; rows redraw in their own colors
+                }
+            }
+        }
+        was || dragging
+    }
+}
+
 /**
  * Vertical layout that calls [onSwipe] when dragged down at least [Theme.swipeClose].
  * It takes the drag from its children (buttons, lists) only while [canStart] is true,
