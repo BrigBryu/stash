@@ -79,7 +79,7 @@ The release build runs R8. It's signed with the key described in `~/.android/sta
 
 1. Bump `versionCode` (+1) and `versionName` in `build.gradle.kts`.
 2. `./gradlew assembleRelease`, then check the signer with `apksigner verify --print-certs build/outputs/apk/release/stash-release.apk`.
-3. `gh release create vX.Y build/outputs/apk/release/stash-release.apk#stash.apk --title "Stash X.Y" --notes "..."`, attaching the APK as `stash.apk`.
+3. Copy the APK to a file named `stash.apk` and `gh release create vX.Y path/to/stash.apk --title "Stash X.Y" --notes "..."` (the `file#label` form keeps the old file name).
 
 ### Code map
 
