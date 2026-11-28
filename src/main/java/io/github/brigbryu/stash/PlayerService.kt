@@ -138,7 +138,7 @@ class PlayerService : MediaBrowserService() {
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(song.title)
             .setContentText(song.artist)
             .setContentIntent(open)
